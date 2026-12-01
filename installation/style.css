@@ -8,3 +8,73 @@ html, body {
 canvas {
   display: block;
 }
+
+#save-panel {
+  position: fixed;
+  right: 14px;
+  bottom: 12px;
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 8px;
+  background: rgba(20, 24, 40, 0.85);
+  border: 1px solid #262c44;
+  opacity: 0.35;
+  transition: opacity 0.2s;
+  font: 14px Helvetica, Arial, sans-serif;
+}
+
+#save-panel:hover,
+#save-panel:focus-within {
+  opacity: 1;
+}
+
+#shape-name {
+  width: 210px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  border: 1px solid #262c44;
+  background: #0c0e18;
+  color: #d7e1ff;
+  font: inherit;
+}
+
+#shape-name::placeholder {
+  color: #8a93b4;
+}
+
+#save-shape {
+  padding: 6px 14px;
+  border-radius: 5px;
+  border: 1px solid #f2c878;
+  background: transparent;
+  color: #f2c878;
+  font: inherit;
+  cursor: pointer;
+}
+
+#save-shape:hover {
+  background: rgba(242, 200, 120, 0.12);
+}
+
+#clear-drawn {
+  padding: 6px 12px;
+  border-radius: 5px;
+  border: 1px solid #262c44;
+  background: transparent;
+  color: #8a93b4;
+  font: inherit;
+  cursor: pointer;
+}
+
+#clear-drawn:hover {
+  color: #d7e1ff;
+  border-color: #8a93b4;
+}
+
+#shape-name:focus-visible,
+#save-shape:focus-visible,
+#clear-drawn:focus-visible {
+  outline: 2px solid #d7e1ff;
+  outline-offset: 1px;
+}
