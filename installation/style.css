@@ -1,7 +1,7 @@
 html, body {
   margin: 0;
   padding: 0;
-  background: #0c0e18;
+  background: #ffffff;
   overflow: hidden;
 }
 
@@ -17,9 +17,9 @@ canvas {
   gap: 6px;
   padding: 6px;
   border-radius: 8px;
-  background: rgba(20, 24, 40, 0.85);
-  border: 1px solid #262c44;
-  opacity: 0.35;
+  background: #ffffff;
+  border: 1px solid #c8ccff;
+  opacity: 0.45;
   transition: opacity 0.2s;
   font: 14px Helvetica, Arial, sans-serif;
 }
@@ -33,48 +33,51 @@ canvas {
   width: 210px;
   padding: 6px 8px;
   border-radius: 5px;
-  border: 1px solid #262c44;
-  background: #0c0e18;
-  color: #d7e1ff;
+  border: 1px solid #c8ccff;
+  background: #ffffff;
+  color: #0000ff;
   font: inherit;
 }
 
 #shape-name::placeholder {
-  color: #8a93b4;
+  color: #9aa0ff;
 }
 
 #save-shape {
   padding: 6px 14px;
   border-radius: 5px;
-  border: 1px solid #f2c878;
+  border: 1px solid #0000ff;
   background: transparent;
-  color: #f2c878;
+  color: #0000ff;
   font: inherit;
   cursor: pointer;
 }
 
 #save-shape:hover {
-  background: rgba(242, 200, 120, 0.12);
+  background: #e6e8ff;
 }
 
-#clear-drawn {
+#clear-drawn,
+#calibrate {
   padding: 6px 12px;
   border-radius: 5px;
-  border: 1px solid #262c44;
+  border: 1px solid #c8ccff;
   background: transparent;
-  color: #8a93b4;
+  color: #6a70ff;
   font: inherit;
   cursor: pointer;
 }
 
-#clear-drawn:hover {
-  color: #d7e1ff;
-  border-color: #8a93b4;
+#clear-drawn:hover,
+#calibrate:hover {
+  color: #0000ff;
+  border-color: #6a70ff;
 }
 
 #shape-name:focus-visible,
 #save-shape:focus-visible,
-#clear-drawn:focus-visible {
-  outline: 2px solid #d7e1ff;
+#clear-drawn:focus-visible,
+#calibrate:focus-visible {
+  outline: 2px solid #0000ff;
   outline-offset: 1px;
 }

@@ -2,7 +2,7 @@ let cell = 22;
 let cols, rows;
 let glow = [];
 let stars = [];
-let maxSlots = 200;
+let maxSlots = 300;
 let starCount = 0;
 let word = "⭑★✮☆✷";
 let maxStars = 25;
@@ -25,18 +25,21 @@ let shown = null;
 let matchFade = 0;
 let nameInput;
 
-let bg = [12, 14, 24];
-let ink = [215, 225, 255];
-let gold = [242, 200, 120];
+let bg = [255, 255, 255];
+let ink = [0, 0, 255];
+let violet = [170, 0, 255];
 
 let video;
-let threshold = 40;
+let darkness = 0.5;
 let darkFrac = 0.25;
 let base = [];
-let learning = 30;
+let learning = 60;
 let leaveFade = 0.02;
-let missingLimit = 20;
+let missingLimit = 30;
 let camToCell = null;
+let corners = null;
+let calibrating = false;
+let clicks = [];
 
 let note = "";
 let noteTime = -9999;
@@ -70,22 +73,17 @@ function setup() {
   textFont("Helvetica");
   textSize(32);
 
-  cols = floor(width / cell);
-  rows = floor(height / cell);
-  for (let k = 0; k < cols * rows; k++) glow[k] = 0;
-  areaScale = (cols * rows) / (31 * 31);
-  maxSlots = min(800, round(250 * areaScale));
-
   video = createCapture(VIDEO);
-  video.size(320, 240);
+  video.size(640, 480);
   video.hide();
-  buildCamToCell();
 
   try {
     shapes = JSON.parse(localStorage.getItem("constellation-shapes")) || [];
+    corners = JSON.parse(localStorage.getItem("constellation-calibration"));
   } catch (e) {
     shapes = [];
   }
+  windowResized();
 
   let panel = createDiv();
   panel.id("save-panel");
@@ -101,15 +99,58 @@ function setup() {
   clearButton.id("clear-drawn");
   clearButton.parent(panel);
   clearButton.elt.addEventListener("click", () => clearDrawn());
+  let calibrateButton = createButton("Calibrate");
+  calibrateButton.id("calibrate");
+  calibrateButton.parent(panel);
+  calibrateButton.elt.addEventListener("click", () => {
+    if (!cameraReady()) return showNote("no camera found");
+    calibrating = !calibrating;
+    clicks = [];
+    if (calibrating) fullscreen(true);
+  });
+}
+
+function windowResized() {
+  resizeCanvas(windowWidth, windowHeight);
+  cols = floor(width / cell);
+  rows = floor(height / cell);
+  glow = new Array(cols * rows).fill(0);
+  areaScale = (cols * rows) / (31 * 31);
+  maxSlots = min(800, round(250 * areaScale));
+  starCount = 0;
+  buildCamToCell();
 }
 
 function draw() {
-  t += 0.005;
+  t += 0.01;
   if (frameCount % 3 == 0) findDark();
   if (frameCount % 20 == 0) matchShapes();
 
-  if (learning > 0 && cameraReady()) {
+  if (calibrating) {
     background(0);
+    image(video, 0, 0, width, height);
+    noFill();
+    stroke(255);
+    strokeWeight(10);
+    rect(5, 5, width - 10, height - 10);
+    noStroke();
+    fill(255, 80, 80);
+    for (let c of clicks) circle(c[0] * width, c[1] * height, 14);
+    fill(0, 180);
+    rect(20, 20, 640, 60);
+    fill(255);
+    textAlign(LEFT, CENTER);
+    textStyle(NORMAL);
+    textSize(16);
+    let corner = ["top left", "top right", "bottom right", "bottom left"][clicks.length];
+    text("in the camera image, click the " + corner + " corner of the whole projected picture", 34, 50);
+    textAlign(CENTER, CENTER);
+    textSize(32);
+    return;
+  }
+
+  if (learning > 0 && cameraReady()) {
+    background(bg[0], bg[1], bg[2]);
     drawNote();
     return;
   }
@@ -139,7 +180,7 @@ function updateStars() {
   for (let k = 0; k < oldCount; k++) {
     let s = stars[k];
     if (!s.pinned) s.life -= s.fade;
-    s.show = min(1, s.show + 0.02);
+    s.show = min(1, s.show + 0.05);
 
     if (!s.mark && frameCount % 40 == 0 && random(1) < 0.6 && sky < target) {
       let angle = random(TWO_PI);
@@ -188,7 +229,7 @@ function updateGlow() {
     let c = s.i + s.j * cols;
     target[c] = max(target[c], s.strength());
   }
-  for (let k = 0; k < cols * rows; k++) glow[k] = lerp(glow[k], target[k], 0.08);
+  for (let k = 0; k < cols * rows; k++) glow[k] = lerp(glow[k], target[k], 0.2);
 }
 
 function drawLines() {
@@ -251,7 +292,7 @@ function boardLinks(marks, steady = false) {
 
 function drawLink(sa, sb, alpha) {
   alpha *= min(sa.strength(), sb.strength());
-  alpha *= 0.7 + 0.3 * noise((sa.i + sb.i) * 0.07, (sa.j + sb.j) * 0.07, t * 3);
+  if (!sa.mark || !sb.mark) alpha *= 0.7 + 0.3 * noise((sa.i + sb.i) * 0.07, (sa.j + sb.j) * 0.07, t * 3);
   stroke(ink[0], ink[1], ink[2], alpha);
   line(sa.i * cell + cell / 2, sa.j * cell + cell / 2, sb.i * cell + cell / 2, sb.j * cell + cell / 2);
 }
@@ -266,10 +307,10 @@ function drawLetters() {
         if (g > 0.4 != bold) continue;
 
         let n = noise(i * 0.1, j * 0.1, t);
-        let size = lerp(cell * 0.5, cell * 0.95, g) + n * 3;
-        let bright = lerp(40 + n * 60, 255, g);
+        let size = lerp(cell * 0.5 + n * 3, cell * 0.95, g);
+        let amount = lerp(0.12 + n * 0.2, 1, g);
 
-        fill(bright, bright, bright + 15);
+        fill(lerp(bg[0], ink[0], amount), lerp(bg[1], ink[1], amount), lerp(bg[2], ink[2], amount));
         push();
         translate(i * cell + cell / 2, j * cell + cell / 2);
         scale(size / 32.0);
@@ -295,7 +336,7 @@ function findDark() {
   if (learning > 0) {
     if (learning < 25) {
       for (let k = 0; k < total; k++) {
-        let v = (px[k * 4] + px[k * 4 + 1] + px[k * 4 + 2]) / 3;
+        let v = px[k * 4 + 2];
         base[k] = base[k] == undefined ? v : lerp(base[k], v, 0.2);
       }
     }
@@ -304,30 +345,43 @@ function findDark() {
     return;
   }
 
+  let ratios = [];
+  for (let k = 0; k < total; k += 37) {
+    if (camToCell[k] >= 0 && base[k] > 20 && base[k] < 250) ratios.push(px[k * 4 + 2] / base[k]);
+  }
+  ratios.sort((a, b) => a - b);
+  let gain = ratios.length > 0 ? ratios[floor(ratios.length / 2)] : 1;
+
   let darkCount = new Uint16Array(cols * rows);
+  let stayCount = new Uint16Array(cols * rows);
   let count = new Uint16Array(cols * rows);
   for (let k = 0; k < total; k++) {
     let c = camToCell[k];
     if (c < 0) continue;
-    let v = (px[k * 4] + px[k * 4 + 1] + px[k * 4 + 2]) / 3;
+    let level = px[k * 4 + 2] / (base[k] * gain);
     count[c]++;
-    if (v - base[k] < -threshold) darkCount[c]++;
-    else base[k] = lerp(base[k], v, 0.001);
+    if (level < darkness) darkCount[c]++;
+    if (level < (darkness + 1) / 2) stayCount[c]++;
+    else base[k] = lerp(base[k], px[k * 4 + 2] / gain, 0.001);
   }
   let dark = new Uint8Array(cols * rows);
+  let stay = new Uint8Array(cols * rows);
   let darkCells = [];
   for (let c = 0; c < cols * rows; c++) {
-    if (count[c] > 0 && darkCount[c] >= count[c] * darkFrac) {
+    if (count[c] == 0) continue;
+    if (stayCount[c] >= count[c] * darkFrac) stay[c] = 1;
+    if (darkCount[c] >= count[c] * darkFrac) {
       dark[c] = 1;
       darkCells.push(c);
     }
   }
+  if (frameCount % 300 == 0) console.log("camera brightness x" + gain.toFixed(2) + ", dark cells " + darkCells.length);
 
   let marks = [];
   for (let k = 0; k < starCount; k++) {
     let s = stars[k];
     if (!s.camera) continue;
-    if (darkAround(s.i, s.j, dark, 1).n > 0) {
+    if (darkAround(s.i, s.j, stay, 1).n > 0) {
       s.missing = 0;
       if (!s.pinned) {
         s.pinned = true;
@@ -371,14 +425,47 @@ function buildCamToCell() {
   let vw = video ? video.width : 320;
   let vh = video ? video.height : 240;
   camToCell = new Int32Array(vw * vh);
+  let h = null;
+  if (corners) h = homography(corners.map((c) => [c[0] * vw, c[1] * vh]), [[0, 0], [width, 0], [width, height], [0, height]]);
   for (let y = 0; y < vh; y++) {
     for (let x = 0; x < vw; x++) {
-      let sx = mirror ? vw - 1 - x : x;
-      let i = floor(((sx + 0.5) * width) / vw / cell);
-      let j = floor(((y + 0.5) * height) / vh / cell);
+      let px, py;
+      if (h) {
+        let w = h[6] * x + h[7] * y + 1;
+        px = (h[0] * x + h[1] * y + h[2]) / w;
+        py = (h[3] * x + h[4] * y + h[5]) / w;
+      } else {
+        px = ((mirror ? vw - 1 - x : x) + 0.5) * width / vw;
+        py = (y + 0.5) * height / vh;
+      }
+      let i = floor(px / cell);
+      let j = floor(py / cell);
       camToCell[x + y * vw] = insideGrid(i, j) ? i + j * cols : -1;
     }
   }
+}
+
+// camera/projector calibration (Calibrate button, calibration screen in draw(),
+// corner clicks in mousePressed(), buildCamToCell() and homography()) written with help from Claude
+function homography(src, dst) {
+  let m = [];
+  for (let n = 0; n < 4; n++) {
+    let [x, y] = src[n];
+    let [u, v] = dst[n];
+    m.push([x, y, 1, 0, 0, 0, -x * u, -y * u, u]);
+    m.push([0, 0, 0, x, y, 1, -x * v, -y * v, v]);
+  }
+  for (let col = 0; col < 8; col++) {
+    let piv = col;
+    for (let r = col + 1; r < 8; r++) if (abs(m[r][col]) > abs(m[piv][col])) piv = r;
+    [m[col], m[piv]] = [m[piv], m[col]];
+    for (let r = 0; r < 8; r++) {
+      if (r == col) continue;
+      let f = m[r][col] / m[col][col];
+      for (let c = col; c < 9; c++) m[r][c] -= f * m[col][c];
+    }
+  }
+  return m.map((row, r) => row[8] / row[r]);
 }
 
 function boardStars(onlyPinned = true) {
@@ -470,19 +557,19 @@ function drawMatch() {
   ]);
 
   push();
-  stroke(gold[0], gold[1], gold[2], 150 * matchFade);
+  stroke(violet[0], violet[1], violet[2], 150 * matchFade);
   strokeWeight(1.5);
   drawingContext.setLineDash([6, 8]);
   for (let [a, b] of shape.links) line(pts[a][0], pts[a][1], pts[b][0], pts[b][1]);
   drawingContext.setLineDash([]);
   noStroke();
-  fill(gold[0], gold[1], gold[2], 200 * matchFade);
+  fill(violet[0], violet[1], violet[2], 200 * matchFade);
   for (let p of pts) circle(p[0], p[1], 5);
 
   textAlign(CENTER, BOTTOM);
   textStyle(NORMAL);
   textSize(28);
-  fill(gold[0], gold[1], gold[2], 255 * matchFade);
+  fill(violet[0], violet[1], violet[2], 255 * matchFade);
   text(shape.name, frame.cx * cell + cell / 2, max(40, min(pts.map((p) => p[1])) - cell));
   pop();
 }
@@ -520,6 +607,22 @@ function mouseCell() {
 
 function mousePressed(event) {
   if (event && event.target && event.target.tagName != "CANVAS") return;
+  if (calibrating) {
+    clicks.push([mouseX / width, mouseY / height]);
+    if (clicks.length == 4) {
+      corners = clicks;
+      calibrating = false;
+      try {
+        localStorage.setItem("constellation-calibration", JSON.stringify(corners));
+      } catch (e) {}
+      buildCamToCell();
+      base = [];
+      learning = 60;
+      for (let k = 0; k < starCount; k++) if (stars[k].camera) stars[k].life = 0;
+      showNote("calibrated");
+    }
+    return;
+  }
   pen = { start: mouseCell(), last: null, path: [], moved: false };
 }
 
@@ -623,7 +726,7 @@ function keyPressed() {
   }
   if (key == "b" || key == "B") {
     base = [];
-    learning = 30;
+    learning = 60;
     for (let k = 0; k < starCount; k++) if (stars[k].camera) stars[k].life = 0;
   }
 }
